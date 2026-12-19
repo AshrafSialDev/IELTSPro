@@ -4,296 +4,480 @@ import 'package:flutter/material.dart';
 import '../core/format.dart';
 import '../core/service_locator.dart';
 import '../models/practice_session.dart';
-import '../widgets/stat_card.dart';
 
-/// Progress: totals, averages, bests, and recent sessions.
-class ProgressScreen extends StatelessWidget {
-  /// Called from the empty state when used inside the tab shell.
-  final VoidCallback? onStartPracticing;
-
+class ProgressScreen extends StatefulWidget {
   const ProgressScreen({super.key, this.onStartPracticing});
 
+  final VoidCallback? onStartPracticing;
+
+  @override
+  State<ProgressScreen> createState() => _ProgressScreenState();
+}
+
+class _ProgressScreenState extends State<ProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final progress = Services.progress;
+    final settings = Services.settings;
+    final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-
+    final activities = settings.activities;
+    final sessions = progress.sessions;
+    final scored = progress.scoredSessions
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final target = settings.targetBand;
+    final rapidBest = progress.rapidFireBest;
+    final empty = sessions.isEmpty && activities.isEmpty && rapidBest == 0;
+    final records = [
+      for (final session in sessions)
+        (
+          date: session.date,
+          title: session.prompt,
+          detail: [
+            session.type == PracticeType.qa ? 'Q&A' : 'Speaking',
+            formatDuration(session.durationSeconds),
+            if (session.hasVerifiedScore)
+              'Est. band ${session.band!.toStringAsFixed(1)} · ${session.scorePercent}%',
+          ].join(' · '),
+          icon: session.type == PracticeType.qa
+              ? Icons.forum_outlined
+              : Icons.mic_none_rounded,
+        ),
+      for (final activity in activities)
+        (
+          date: activity.date,
+          title: activity.description,
+          detail: switch (activity.module.toLowerCase()) {
+            'writing' => 'Writing',
+            'reading' => 'Reading',
+            'listening' => 'Listening',
+            'mock' => 'Mock test',
+            _ => activity.module,
+          },
+          icon: switch (activity.module.toLowerCase()) {
+            'writing' => Icons.edit_note_rounded,
+            'reading' => Icons.menu_book_rounded,
+            'listening' => Icons.headphones_rounded,
+            _ => Icons.assignment_outlined,
+          },
+        ),
+    ]..sort((a, b) => b.date.compareTo(a.date));
     return Scaffold(
-      appBar: AppBar(title: const Text('My Progress')),
-      body: progress.isEmpty
-          ? _EmptyState(onStartPracticing: onStartPracticing)
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-              children: [
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.35,
-                  children: [
-                    StatCard(
-                      label: 'Q&A attempts',
-                      value: '${progress.totalQaAttempts}',
-                      icon: Icons.forum_outlined,
-                    ),
-                    StatCard(
-                      label: 'Speaking sessions',
-                      value: '${progress.totalSpeakingSessions}',
-                      icon: Icons.mic_outlined,
-                    ),
-                    StatCard(
-                      label: 'Average score',
-                      value: formatPercent(progress.averagePercent),
-                      icon: Icons.percent_outlined,
-                    ),
-                    StatCard(
-                      label: 'Average band',
-                      value: formatBand(progress.averageBand),
-                      icon: Icons.star_outline_rounded,
-                    ),
-                    StatCard(
-                      label: 'Best score',
-                      value: formatPercent(
-                          progress.bestPercent.toDouble()),
-                      icon: Icons.emoji_events_outlined,
-                    ),
-                    StatCard(
-                      label: 'Best band',
-                      value: formatBand(progress.bestBand),
-                      icon: Icons.military_tech_outlined,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                _BandChart(),
-                const SizedBox(height: 24),
-                Text(
-                  'Recent sessions',
-                  style: text.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                ...progress.recentSessions
-                    .map((s) => _SessionTile(session: s)),
-              ],
-            ),
+      appBar: AppBar(title: const Text('Progress')),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: empty
+                ? _EmptyState(onStartPracticing: widget.onStartPracticing)
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+                    itemCount: records.length + 1,
+                    itemBuilder: (context, i) {
+                      if (i == 0) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(18),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Practice overview',
+                                      style: text.titleMedium,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Wrap(
+                                      spacing: 24,
+                                      runSpacing: 16,
+                                      alignment: WrapAlignment.spaceBetween,
+                                      children: [
+                                        _Metric(
+                                          label: 'Speaking',
+                                          value:
+                                              '${progress.totalSpeakingSessions}',
+                                        ),
+                                        _Metric(
+                                          label: 'Q&A',
+                                          value: '${progress.totalQaAttempts}',
+                                        ),
+                                        _Metric(
+                                          label: 'Other sessions',
+                                          value: '${activities.length}',
+                                        ),
+                                      ],
+                                    ),
+                                    if (rapidBest > 0) ...[
+                                      const Divider(height: 28),
+                                      Text(
+                                        'Rapid Fire best · $rapidBest in 60 seconds',
+                                        style: text.bodyMedium,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            _BandChart(scored: scored, target: target),
+                            const SizedBox(height: 14),
+                            Card(
+                              color: scheme.primaryContainer,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.lightbulb_outline_rounded,
+                                          size: 20,
+                                          color: scheme.onPrimaryContainer,
+                                        ),
+                                        Text(
+                                          'Next practice',
+                                          style: text.titleMedium?.copyWith(
+                                            color: scheme.onPrimaryContainer,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _suggestion(scored, target),
+                                      style: text.bodyMedium?.copyWith(
+                                        color: scheme.onPrimaryContainer,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    FilledButton.tonal(
+                                      onPressed: () =>
+                                          Navigator.pushNamed(
+                                            context,
+                                            '/speaking',
+                                          ).then((_) {
+                                            if (mounted) setState(() {});
+                                          }),
+                                      child: const Text('Practice speaking'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (records.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  2,
+                                  24,
+                                  2,
+                                  10,
+                                ),
+                                child: Text(
+                                  'Practice history',
+                                  style: text.titleMedium,
+                                ),
+                              ),
+                          ],
+                        );
+                      }
+                      final row = records[i - 1];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                CircleAvatar(
+                                  radius: 19,
+                                  backgroundColor: scheme.primaryContainer,
+                                  foregroundColor: scheme.onPrimaryContainer,
+                                  child: Icon(row.icon, size: 20),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        row.detail,
+                                        style: text.labelMedium?.copyWith(
+                                          color: scheme.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(row.title, style: text.bodyMedium),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        MaterialLocalizations.of(
+                                          context,
+                                        ).formatMediumDate(row.date.toLocal()),
+                                        style: text.bodySmall?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _suggestion(List<PracticeSession> scores, double? target) {
+    if (scores.isEmpty) {
+        return 'Try a timed cue card and submit your transcript for feedback to get your first speaking estimate.';
+    }
+    final latest = scores.first.band!;
+    if (target != null && latest >= target) {
+        return 'Your latest speaking estimate reached your target. Try an unfamiliar topic to see whether you can repeat it.';
+    }
+    if (scores.length > 1 && scores[1].band! > latest) {
+      return 'Your last estimate dipped. Repeat your last topic and compare how clearly you explain your main point.';
+    }
+    if (target != null) {
+      return 'Your last speaking estimate was ${latest.toStringAsFixed(1)}. Work toward ${target.toStringAsFixed(1)} by supporting one answer with a specific example.';
+    }
+    return 'Try the same topic again with a different example, then compare your feedback with the last attempt.';
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }
 
 class _EmptyState extends StatelessWidget {
+  const _EmptyState({this.onStartPracticing});
   final VoidCallback? onStartPracticing;
 
-  const _EmptyState({this.onStartPracticing});
-
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.bar_chart_outlined,
-                size: 72, color: scheme.onSurfaceVariant),
-            const SizedBox(height: 16),
-            Text(
-              'No practice yet',
-              style:
-                  text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Complete a Q&A answer or a speaking challenge and your stats will appear here.',
-              style: text.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: onStartPracticing ??
-                  () => Navigator.pop(context),
-              child: const Text('Start practicing'),
-            ),
-          ],
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 32,
+                backgroundColor: theme.colorScheme.primaryContainer,
+                child: Icon(
+                  Icons.insights_rounded,
+                  size: 32,
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Your first session',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Complete a practice activity to start your history. Speaking estimates appear here after you submit a transcript for feedback.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed:
+                    onStartPracticing ?? () => Navigator.maybePop(context),
+                child: const Text(
+                  'Start practicing',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Band score trend across recent speaking sessions.
 class _BandChart extends StatelessWidget {
+  const _BandChart({required this.scored, required this.target});
+  final List<PracticeSession> scored;
+  final double? target;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final points = Services.progress.recentSessions
-        .where((s) => s.type == PracticeType.speaking && s.band != null)
-        .toList()
-        .reversed
-        .toList();
-
+    final points = scored.take(10).toList().reversed.toList();
+    final progress = Services.progress;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 20, 20, 12),
+        padding: const EdgeInsets.all(18),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 12, bottom: 12),
-              child: Text(
-                'Band score over time',
-                style: text.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
+            Text('Speaking estimates', style: text.titleMedium),
+            const SizedBox(height: 10),
+            if (points.isNotEmpty) ...[
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 16,
+                runSpacing: 12,
+                children: [
+                  _Metric(
+                    label: 'Latest',
+                    value: points.last.band!.toStringAsFixed(1),
+                  ),
+                  _Metric(
+                    label: 'Average',
+                    value: progress.averageBand.toStringAsFixed(1),
+                  ),
+                  _Metric(
+                    label: 'Best',
+                    value: progress.bestBand.toStringAsFixed(1),
+                  ),
+                  if (target != null)
+                    _Metric(label: 'Target', value: target!.toStringAsFixed(1)),
+                ],
               ),
-            ),
+              const SizedBox(height: 10),
+              Text(
+                'Average score ${progress.averagePercent.round()}% · Best ${progress.bestPercent}%',
+                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const Divider(height: 28),
+            ],
             if (points.length < 2)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-                child: Text(
-                  'Complete at least 2 speaking sessions and your band trend will appear here.',
-                  style: text.bodyMedium
-                      ?.copyWith(color: scheme.onSurfaceVariant),
+              Text(
+                points.isEmpty
+                    ? 'Your trend starts with two scored speaking sessions.'
+                    : 'Complete one more scored session to see your trend.',
+                style: text.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               )
-            else
-              SizedBox(
-                height: 200,
-                child: LineChart(
-                  LineChartData(
-                    minY: 0,
-                    maxY: 9,
-                    gridData: const FlGridData(
-                      show: true,
-                      drawVerticalLine: false,
-                    ),
-                    titlesData: FlTitlesData(
-                      leftTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: 28,
-                          interval: 2,
-                          getTitlesWidget: (v, _) => Text(
-                            v.toInt().toString(),
-                            style: text.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant),
-                          ),
+            else ...[
+              Text(
+                'Last ${points.length} scores · oldest to newest',
+                style: text.labelMedium,
+              ),
+              const SizedBox(height: 16),
+              Semantics(
+                label:
+                    'Speaking band estimates in order: ${points.map((p) => p.band).join(', ')}',
+                child: SizedBox(
+                  height: 165,
+                  child: LineChart(
+                    LineChartData(
+                      minY: 0,
+                      maxY: 9,
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: 3,
+                        getDrawingHorizontalLine: (_) => FlLine(
+                          color: scheme.outlineVariant,
+                          strokeWidth: 1,
                         ),
                       ),
-                      bottomTitles: const AxisTitles(
-                        sideTitles:
-                            SideTitles(showTitles: false),
-                      ),
-                      topTitles: const AxisTitles(
-                        sideTitles:
-                            SideTitles(showTitles: false),
-                      ),
-                      rightTitles: const AxisTitles(
-                        sideTitles:
-                            SideTitles(showTitles: false),
-                      ),
-                    ),
-                    borderData: FlBorderData(show: false),
-                    lineBarsData: [
-                      LineChartBarData(
-                        spots: [
-                          for (var i = 0; i < points.length; i++)
-                            FlSpot(i.toDouble(), points[i].band!),
-                        ],
-                        isCurved: true,
-                        color: scheme.primary,
-                        barWidth: 3,
-                        dotData: const FlDotData(show: true),
-                        belowBarData: BarAreaData(
-                          show: true,
-                          gradient: LinearGradient(
-                            colors: [
-                              scheme.primary.withValues(alpha: 0.30),
-                              scheme.primary.withValues(alpha: 0.05),
-                            ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
+                      titlesData: FlTitlesData(
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            interval: 3,
+                            reservedSize: 28,
+                            getTitlesWidget: (y, _) => Text(
+                              '${y.toInt()}',
+                              style: text.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
                           ),
                         ),
+                        bottomTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
                       ),
-                    ],
+                      borderData: FlBorderData(show: false),
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: [
+                            for (var i = 0; i < points.length; i++)
+                              FlSpot(i.toDouble(), points[i].band!),
+                          ],
+                          color: scheme.primary,
+                          barWidth: 3,
+                          dotData: const FlDotData(show: true),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            color: scheme.primary.withValues(alpha: 0.08),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              'Unofficial estimates based on your transcript. Pronunciation is excluded.',
+              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _SessionTile extends StatelessWidget {
-  final PracticeSession session;
-
-  const _SessionTile({required this.session});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final isSpeaking = session.type == PracticeType.speaking;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(
-            isSpeaking ? Icons.mic_outlined : Icons.forum_outlined,
-            color: scheme.onPrimaryContainer,
-          ),
-        ),
-        title: Text(
-          session.prompt,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            '${formatDate(session.date)} • ${formatDuration(session.durationSeconds)}',
-            style:
-                text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-        trailing: isSpeaking && session.scorePercent != null
-            ? Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${session.scorePercent}%',
-                    style: text.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.primary,
-                    ),
-                  ),
-                  Text(
-                    'Band ${formatBand(session.band ?? 0)}',
-                    style: text.bodySmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ],
-              )
-            : null,
       ),
     );
   }

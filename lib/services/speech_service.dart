@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -7,8 +8,9 @@ import 'package:record/record.dart';
 /// Thrown when a recording operation fails.
 class RecordingException implements Exception {
   final String message;
-  const RecordingException(
-      [this.message = 'Recording failed. Please try again.']);
+  const RecordingException([
+    this.message = 'Recording failed. Please try again.',
+  ]);
 
   @override
   String toString() => message;
@@ -26,8 +28,7 @@ class SpeechService {
   /// Path of the recording currently in progress (null when idle).
   String? get currentPath => _currentPath;
 
-  Future<PermissionStatus> permissionStatus() =>
-      Permission.microphone.status;
+  Future<PermissionStatus> permissionStatus() => Permission.microphone.status;
 
   /// Returns true when the microphone may be used, requesting permission
   /// first if needed. Returns false when denied or permanently blocked —
@@ -67,9 +68,42 @@ class SpeechService {
     try {
       final path = await _recorder.stop();
       _currentPath = null;
+      // Opportunistic cleanup: the temp dir is never reliably cleaned by
+      // the OS, so prune old answers here instead of letting them pile up
+      // in storage forever.
+      unawaited(pruneOldRecordings());
       return path;
     } catch (e) {
       throw RecordingException('Could not stop the recording: $e');
+    }
+  }
+
+  /// Deletes all but the [keep] newest IELTSPro recordings.
+  /// Best-effort: failures are swallowed, never surfaced to the UI.
+  Future<void> pruneOldRecordings({int keep = 10}) async {
+    try {
+      final dir = await getTemporaryDirectory();
+      final files = <File>[];
+      await for (final entry in dir.list()) {
+        if (entry is File &&
+            entry.path.contains('ieltspro_') &&
+            entry.path.endsWith('.m4a')) {
+          files.add(entry);
+        }
+      }
+      if (files.length <= keep) return;
+      files.sort(
+        (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
+      );
+      for (final file in files.skip(keep)) {
+        try {
+          await file.delete();
+        } catch (_) {
+          // ignore: one bad file must not block the rest
+        }
+      }
+    } catch (_) {
+      // ignore: cleanup is best-effort
     }
   }
 
@@ -96,6 +130,13 @@ class SpeechService {
       // ignore: best-effort cleanup
     }
   }
+
+  /// Live microphone levels from the native recorder, normalized from dBFS.
+  Stream<double> get recordingLevels => _recorder
+      .onAmplitudeChanged(const Duration(milliseconds: 100))
+      .map((amplitude) => amplitude.current)
+      .where((db) => db.isFinite)
+      .map((db) => ((db + 60) / 60).clamp(0, 1).toDouble());
 
   Future<bool> get isRecording => _recorder.isRecording();
 

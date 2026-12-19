@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/service_locator.dart';
 import '../models/question.dart';
+import '../widgets/pastel.dart';
 import '../widgets/timer_display.dart';
 
 enum _Phase { intro, playing, done }
@@ -138,38 +139,37 @@ class _IntroView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE03131),
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: const Icon(Icons.bolt_rounded,
-                      color: Colors.white, size: 38),
+        PastelCard(
+          background: Pastel.peach,
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE03131),
+                  borderRadius: BorderRadius.circular(22),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'How it works',
-                  style: text.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'You get 60 seconds. A question appears and is read aloud — '
-                  'answer it out loud, then tap "Next question". '
-                  'Answer as many as you can before the time runs out!',
-                  style: text.bodyMedium
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+                child: const Icon(Icons.bolt_rounded,
+                    color: Colors.white, size: 38),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'How it works',
+                style: text.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'You get 60 seconds. A question appears and is read aloud — '
+                'answer it out loud, then tap "Next question". '
+                'Answer as many as you can before the time runs out!',
+                style: text.bodyMedium
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 20),
@@ -230,24 +230,22 @@ class _PlayingView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (question != null)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Chip(
-                    label: Text(question!.topic),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    question!.text,
-                    style: text.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
+          PastelCard(
+            background: Pastel.sky,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Chip(
+                  label: Text(question!.topic),
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  question!.text,
+                  style: text.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
             ),
           ),
         const SizedBox(height: 24),

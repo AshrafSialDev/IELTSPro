@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/service_locator.dart';
 import '../models/question.dart';
+import '../widgets/pastel.dart';
 import 'qa_screen.dart';
 
 /// Questions the user bookmarked for later practice.
@@ -85,8 +86,10 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
               itemCount: _saved.length,
               itemBuilder: (context, index) {
                 final q = _saved[index];
-                return Card(
+                return PastelCard(
+                  background: Pastel.neutral,
                   margin: const EdgeInsets.only(bottom: 10),
+                  padding: EdgeInsets.zero,
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 6),

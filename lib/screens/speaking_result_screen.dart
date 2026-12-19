@@ -8,7 +8,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/format.dart';
 import '../models/speaking_result.dart';
-import '../widgets/stat_card.dart';
 
 /// Result of a speaking challenge: percentage, estimated band, category
 /// scores, transcript insights, and suggestions.
@@ -35,7 +34,7 @@ class SpeakingResultScreen extends StatelessWidget {
   }
 
   void _backHome(BuildContext context) {
-    Navigator.pop(context);
+    Navigator.popUntil(context, (route) => route.isFirst);
   }
 
   @override
@@ -44,126 +43,119 @@ class SpeakingResultScreen extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Your Result'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-        children: [
-          if (notice != null) _NoticeBanner(message: notice!),
-          if (result.isDemo) const _DemoBanner(),
-          const SizedBox(height: 8),
-          _ScoreRing(percent: result.overallPercent),
-          const SizedBox(height: 16),
-          Text(
-            'Estimated IELTS Band',
-            style: text.labelLarge?.copyWith(
-              color: scheme.onSurfaceVariant,
-              letterSpacing: 1.1,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          Text(
-            result.estimatedBand.toStringAsFixed(1),
-            style: text.displayMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: scheme.primary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          Text(
-            'Estimated practice score — not an official IELTS score.',
-            style:
-                text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 24),
-          ...result.categories.map((c) => _CategoryBar(
-                name: c.name,
-                percent: c.percent,
-              )),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: StatCard(
-                  label: 'Speaking time',
-                  value: formatDuration(result.spokenSeconds),
-                  icon: Icons.timer_outlined,
+      appBar: AppBar(title: const Text('Speaking feedback')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              children: [
+                if (notice != null) _NoticeBanner(message: notice!),
+                _ShareScoreButton(result: result),
+                const SizedBox(height: 16),
+                if (result.transcript.length > 1500)
+                  const _NoticeBanner(
+                    message: 'Only the first 1,500 characters of this transcript were assessed.',
+                  ),
+                const SizedBox(height: 8),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Skills breakdown', style: text.titleMedium),
+                        const SizedBox(height: 16),
+                        for (final c in result.categories)
+                          _CategoryBar(name: c.name, percent: c.percent),
+                        const Divider(height: 24),
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 8,
+                          children: [
+                            Text(
+                              'Time  ${formatDuration(result.spokenSeconds)}',
+                              style: text.labelLarge,
+                            ),
+                            Text(
+                              'Words  ${result.wordCount}',
+                              style: text.labelLarge,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: StatCard(
-                  label: 'Words spoken',
-                  value: '${result.wordCount}',
-                  icon: Icons.text_fields_rounded,
+                const SizedBox(height: 16),
+                _TranscriptCard(transcript: result.transcript),
+                if (result.fillerCounts.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _ChipSection(
+                    title: 'Filler words',
+                    chips: result.fillerCounts.entries
+                        .map((e) => '"${e.key}" ×${e.value}')
+                        .toList(),
+                  ),
+                ],
+                if (result.repeatedWords.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _ChipSection(
+                    title: 'Repeated words',
+                    chips: result.repeatedWords.entries
+                        .map((e) => '"${e.key}" ×${e.value}')
+                        .toList(),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                Text(
+                  'Suggestions',
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _TranscriptCard(transcript: result.transcript),
-          if (result.fillerCounts.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _ChipSection(
-              title: 'Filler words',
-              chips: result.fillerCounts.entries
-                  .map((e) => '"${e.key}" ×${e.value}')
-                  .toList(),
-            ),
-          ],
-          if (result.repeatedWords.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _ChipSection(
-              title: 'Repeated words',
-              chips: result.repeatedWords.entries
-                  .map((e) => '"${e.key}" ×${e.value}')
-                  .toList(),
-            ),
-          ],
-          const SizedBox(height: 20),
-          Text(
-            'Suggestions',
-            style:
-                text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                children: result.suggestions
-                    .map((s) => ListTile(
-                          dense: true,
-                          leading: Icon(Icons.lightbulb_outline_rounded,
-                              color: scheme.primary),
-                          title: Text(s, style: text.bodyMedium),
-                        ))
-                    .toList(),
-              ),
+                const SizedBox(height: 8),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Column(
+                    children: result.suggestions
+                        .map(
+                          (s) => ListTile(
+                            dense: true,
+                            leading: Icon(
+                              Icons.lightbulb_outline_rounded,
+                              color: scheme.primary,
+                            ),
+                            title: Text(s, style: text.bodyMedium),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => _tryAnother(context),
+                  child: Text(tryAnotherLabel),
+                ),
+                const SizedBox(height: 12),
+
+                OutlinedButton(
+                  onPressed: () => _backHome(context),
+                  child: const Text('Back to Home'),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: () => _tryAnother(context),
-            child: Text(tryAnotherLabel),
-          ),
-          const SizedBox(height: 12),
-          _ShareScoreButton(result: result),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => _backHome(context),
-            child: const Text('Back to Home'),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
 /// Button that renders the score card to an image and shares it
-/// (e.g. to WhatsApp). The card itself is laid out offstage.
+/// (e.g. to WhatsApp). The visible summary doubles as the share preview.
 class _ShareScoreButton extends StatefulWidget {
   final SpeakingResult result;
 
@@ -181,14 +173,14 @@ class _ShareScoreButtonState extends State<_ShareScoreButton> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      // Let the offstage card lay out before capturing it.
-      await Future.delayed(const Duration(milliseconds: 50));
-      final boundary = _cardKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final boundary =
+          _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) throw StateError('card not ready');
       final image = await boundary.toImage(pixelRatio: 3);
-      final data =
-          await image.toByteData(format: ui.ImageByteFormat.png);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
       if (data == null) throw StateError('render failed');
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/ieltspro_score.png');
@@ -197,14 +189,17 @@ class _ShareScoreButtonState extends State<_ShareScoreButton> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
-          text: 'I scored Band $band in IELTS speaking practice on '
-              'IELTSPro! Practice. Speak. Improve.',
+          text:
+              'My IELTSPro transcript practice estimate is $band. '
+              'Pronunciation was excluded. This is an unofficial estimate.',
         ),
       );
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not share the score: $e')),
+          const SnackBar(
+            content: Text('Could not share this score. Please retry.'),
+          ),
         );
       }
     } finally {
@@ -216,6 +211,11 @@ class _ShareScoreButtonState extends State<_ShareScoreButton> {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        RepaintBoundary(
+          key: _cardKey,
+          child: _ShareCard(result: widget.result),
+        ),
+        const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
@@ -228,13 +228,6 @@ class _ShareScoreButtonState extends State<_ShareScoreButton> {
                   )
                 : const Icon(Icons.share_outlined, size: 18),
             label: const Text('Share my score'),
-          ),
-        ),
-        // Rendered offstage only for the screenshot.
-        Offstage(
-          child: RepaintBoundary(
-            key: _cardKey,
-            child: _ShareCard(result: widget.result),
           ),
         ),
       ],
@@ -250,119 +243,52 @@ class _ShareCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Container(
-      width: 360,
-      padding: const EdgeInsets.all(28),
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1B7A43), Color(0xFF0E8A6D)],
-        ),
+        borderRadius: BorderRadius.circular(20),
+        color: const Color(0xff0f172a),
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'IELTSPro',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.5,
-            ),
-          ),
-          const SizedBox(height: 4),
           Text(
-            'MY SPEAKING SCORE',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.85),
-              fontSize: 11,
-              letterSpacing: 3,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            result.estimatedBand.toStringAsFixed(1),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 72,
-              fontWeight: FontWeight.w800,
-              height: 1,
-            ),
-          ),
-          Text(
-            'Estimated Band  •  ${result.overallPercent}%',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.9),
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
+            'IELTSPro   •   ${formatDate(result.date)}',
+            style: text.labelMedium?.copyWith(color: const Color(0xff99f6e4)),
           ),
           const SizedBox(height: 16),
           Text(
-            formatDate(result.date),
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.75),
-              fontSize: 12,
-            ),
+            'Estimated practice band',
+            style: text.titleMedium?.copyWith(color: Colors.white),
           ),
           const SizedBox(height: 4),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 16,
+            children: [
+              Text(
+                result.estimatedBand.toStringAsFixed(1),
+                style: text.displayMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+              Text(
+                '${result.overallPercent}% of 9',
+                style: text.labelLarge?.copyWith(
+                  color: const Color(0xffbfdbfe),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Text(
-            'Practice. Speak. Improve.',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.75),
-              fontSize: 12,
-              fontStyle: FontStyle.italic,
-            ),
+            'Unofficial AI estimate based on text. Pronunciation excluded.',
+            style: text.bodySmall?.copyWith(color: const Color(0xffcbd5e1)),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ScoreRing extends StatelessWidget {
-  final int percent;
-  const _ScoreRing({required this.percent});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Center(
-      child: SizedBox(
-        width: 176,
-        height: 176,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              width: 176,
-              height: 176,
-              child: CircularProgressIndicator(
-                value: percent / 100,
-                strokeWidth: 14,
-                strokeCap: StrokeCap.round,
-                backgroundColor: scheme.surfaceContainerHighest,
-                color: scheme.primary,
-              ),
-            ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('$percent%',
-                    style: text.displaySmall
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                Text('overall',
-                    style: text.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant)),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -385,13 +311,18 @@ class _CategoryBar extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                  child: Text(name,
-                      style: text.bodyLarge
-                          ?.copyWith(fontWeight: FontWeight.w500))),
-              Text('$percent%',
-                  style: text.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.primary)),
+                child: Text(
+                  name,
+                  style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+                ),
+              ),
+              Text(
+                '$percent%',
+                style: text.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -431,20 +362,22 @@ class _TranscriptCardState extends State<_TranscriptCard> {
         : '${widget.transcript.substring(0, 220)}…';
 
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Transcript',
-                style:
-                    text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              'Transcript',
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: 8),
             Text(shown, style: text.bodyMedium),
             if (needsToggle) ...[
               const SizedBox(height: 8),
-              GestureDetector(
-                onTap: () => setState(() => _expanded = !_expanded),
+              TextButton(
+                onPressed: () => setState(() => _expanded = !_expanded),
                 child: Text(
                   _expanded ? 'Show less' : 'Show more',
                   style: text.bodyMedium?.copyWith(
@@ -473,8 +406,10 @@ class _ChipSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title,
-            style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+        Text(
+          title,
+          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -482,39 +417,6 @@ class _ChipSection extends StatelessWidget {
           children: chips.map((c) => Chip(label: Text(c))).toList(),
         ),
       ],
-    );
-  }
-}
-
-class _DemoBanner extends StatelessWidget {
-  const _DemoBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.science_outlined, color: scheme.onTertiaryContainer),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Demo analysis — connect an AI service for real scoring.',
-              style: text.bodySmall?.copyWith(
-                color: scheme.onTertiaryContainer,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -536,8 +438,7 @@ class _NoticeBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline_rounded,
-              color: scheme.onSecondaryContainer),
+          Icon(Icons.info_outline_rounded, color: scheme.onSecondaryContainer),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

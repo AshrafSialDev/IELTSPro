@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/service_locator.dart';
 import '../models/question.dart';
 import '../widgets/mic_button.dart';
+import '../widgets/pastel.dart';
 import '../widgets/timer_display.dart';
 import 'saved_questions_screen.dart';
 
@@ -42,6 +44,7 @@ class _QaScreenState extends State<QaScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _setWakelock(false);
     Services.audio.isSpeaking.removeListener(_onAudioState);
     Services.audio.isPlayingRecording.removeListener(_onAudioState);
     Services.audio.stopSpeaking();
@@ -57,6 +60,13 @@ class _QaScreenState extends State<QaScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+  /// Keeps the screen on while recording (a sleeping phone kills the
+  /// recorder); always released when recording ends or the screen closes.
+  void _setWakelock(bool on) {
+    unawaited((on ? WakelockPlus.enable() : WakelockPlus.disable())
+        .catchError((_) {}));
   }
 
   // ---------- question ----------
@@ -100,6 +110,7 @@ class _QaScreenState extends State<QaScreen> {
       await Services.speech.discardRecording();
       final path = await Services.speech.startRecording();
       _recordingPath = path;
+      _setWakelock(true);
       _recordSeconds = 0;
       _timer?.cancel();
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -116,6 +127,7 @@ class _QaScreenState extends State<QaScreen> {
   Future<void> _stopRecording() async {
     if (_phase != _QaPhase.recording) return;
     _timer?.cancel();
+    _setWakelock(false);
     setState(() => _busy = true);
     try {
       final path = await Services.speech.stopRecording();
@@ -152,6 +164,7 @@ class _QaScreenState extends State<QaScreen> {
   Future<void> _deleteRecording() async {
     await Services.speech.discardRecording();
     await Services.audio.stopPlayback();
+    _setWakelock(false);
     if (mounted) {
       setState(() {
         _recordingPath = null;
@@ -317,65 +330,63 @@ class _QuestionCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final speaking = Services.audio.isSpeaking.value;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Chip(
-                  label: Text(question.topic),
-                  visualDensity: VisualDensity.compact,
+    return PastelCard(
+      background: Pastel.sky,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Chip(
+                label: Text(question.topic),
+                visualDensity: VisualDensity.compact,
+              ),
+              const Spacer(),
+              if (onNewQuestion != null)
+                IconButton(
+                  icon: const Icon(Icons.shuffle_rounded),
+                  tooltip: 'New question',
+                  onPressed: onNewQuestion,
                 ),
-                const Spacer(),
-                if (onNewQuestion != null)
-                  IconButton(
-                    icon: const Icon(Icons.shuffle_rounded),
-                    tooltip: 'New question',
-                    onPressed: onNewQuestion,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              question.text,
-              style: (compact ? text.titleLarge : text.headlineSmall)
-                  ?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: speaking ? onStopSpeaking : onSpeak,
-                  icon: Icon(speaking
-                      ? Icons.stop_rounded
-                      : Icons.volume_up_rounded),
-                  label: Text(speaking ? 'Stop' : 'Listen'),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            question.text,
+            style: (compact ? text.titleLarge : text.headlineSmall)
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: speaking ? onStopSpeaking : onSpeak,
+                icon: Icon(speaking
+                    ? Icons.stop_rounded
+                    : Icons.volume_up_rounded),
+                label: Text(speaking ? 'Stop' : 'Listen'),
+              ),
+              const SizedBox(width: 8),
+              if (!speaking)
+                OutlinedButton.icon(
+                  onPressed: onSpeak,
+                  icon: const Icon(Icons.replay_rounded, size: 18),
+                  label: const Text('Replay'),
                 ),
-                const SizedBox(width: 8),
-                if (!speaking)
-                  OutlinedButton.icon(
-                    onPressed: onSpeak,
-                    icon: const Icon(Icons.replay_rounded, size: 18),
-                    label: const Text('Replay'),
+              if (speaking) ...[
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: scheme.primary,
                   ),
-                if (speaking) ...[
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: scheme.primary,
-                    ),
-                  ),
-                ],
+                ),
               ],
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -522,33 +533,32 @@ class _ReviewView extends StatelessWidget {
 
     return Column(
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                IconButton.filled(
-                  onPressed: busy ? null : onTogglePlayback,
-                  icon: Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                  tooltip: playing ? 'Pause' : 'Replay answer',
-                ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Your answer',
-                        style: text.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600)),
-                    Text(
-                      'Duration ${_fmt(seconds)}',
-                      style: text.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+        PastelCard(
+          background: Pastel.peach,
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              IconButton.filled(
+                onPressed: busy ? null : onTogglePlayback,
+                icon: Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                tooltip: playing ? 'Pause' : 'Replay answer',
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Your answer',
+                      style: text.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(
+                    'Duration ${_fmt(seconds)}',
+                    style: text.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),

@@ -43,4 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-/jdk17/
+
+# Widget Preview related
+.widget_preview/
+jdk17/
+
+jdk17/

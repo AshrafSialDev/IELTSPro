@@ -4,7 +4,7 @@ class AppConstants {
 
   static const String appName = 'IELTSPro';
   static const String tagline = 'Practice. Speak. Improve.';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.0';
 
   /// Short preparation time before a speaking challenge starts (seconds).
   static const int prepSeconds = 30;

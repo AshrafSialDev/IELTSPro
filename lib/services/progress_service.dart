@@ -25,8 +25,11 @@ class ProgressService {
       final decoded = jsonDecode(raw) as List;
       _sessions
         ..clear()
-        ..addAll(decoded.map(
-            (e) => PracticeSession.fromJson(e as Map<String, dynamic>)));
+        ..addAll(
+          decoded.map(
+            (e) => PracticeSession.fromJson(e as Map<String, dynamic>),
+          ),
+        );
     } catch (_) {
       // Corrupted data: start fresh rather than crash.
       _sessions.clear();
@@ -44,31 +47,42 @@ class ProgressService {
     required Question question,
     required int durationSeconds,
   }) async {
-    _sessions.add(PracticeSession(
-      id: _newId(),
-      type: PracticeType.qa,
-      date: DateTime.now(),
-      prompt: question.text,
-      durationSeconds: durationSeconds,
-    ));
+    _sessions.add(
+      PracticeSession(
+        id: _newId(),
+        type: PracticeType.qa,
+        date: DateTime.now(),
+        prompt: question.text,
+        durationSeconds: durationSeconds,
+      ),
+    );
     await _persist();
   }
 
   Future<void> saveSpeakingResult(SpeakingResult result) async {
-    _sessions.add(PracticeSession(
-      id: result.id,
-      type: PracticeType.speaking,
-      date: result.date,
-      prompt: result.topicTitle,
-      durationSeconds: result.spokenSeconds,
-      scorePercent: result.overallPercent,
-      band: result.estimatedBand,
-    ));
+    if (result.isDemo) return;
+    _sessions.add(
+      PracticeSession(
+        isAiScored: true,
+        id: result.id,
+        type: PracticeType.speaking,
+        date: result.date,
+        prompt: result.topicTitle,
+        durationSeconds: result.spokenSeconds,
+        scorePercent: result.overallPercent,
+        band: result.estimatedBand,
+      ),
+    );
     await _persist();
   }
 
+  List<PracticeSession> get sessions => List.unmodifiable(_sessions);
+
   Iterable<PracticeSession> get _speakingSessions =>
       _sessions.where((s) => s.type == PracticeType.speaking);
+
+  List<PracticeSession> get scoredSessions =>
+      _sessions.where((s) => s.hasVerifiedScore).toList(growable: false);
 
   bool get isEmpty => _sessions.isEmpty;
 
@@ -78,27 +92,27 @@ class ProgressService {
   int get totalSpeakingSessions => _speakingSessions.length;
 
   double get averagePercent {
-    final sessions = _speakingSessions.toList();
+    final sessions = scoredSessions;
     if (sessions.isEmpty) return 0;
     final sum = sessions.fold<int>(0, (a, s) => a + (s.scorePercent ?? 0));
     return sum / sessions.length;
   }
 
   double get averageBand {
-    final sessions = _speakingSessions.toList();
+    final sessions = scoredSessions;
     if (sessions.isEmpty) return 0;
     final sum = sessions.fold<double>(0, (a, s) => a + (s.band ?? 0));
     return sum / sessions.length;
   }
 
   int get bestPercent {
-    final sessions = _speakingSessions.toList();
+    final sessions = scoredSessions;
     if (sessions.isEmpty) return 0;
     return sessions.map((s) => s.scorePercent ?? 0).reduce(max);
   }
 
   double get bestBand {
-    final sessions = _speakingSessions.toList();
+    final sessions = scoredSessions;
     if (sessions.isEmpty) return 0;
     return sessions.map((s) => s.band ?? 0).reduce(max);
   }
@@ -122,5 +136,6 @@ class ProgressService {
   Future<void> clear() async {
     _sessions.clear();
     await _prefs.remove(_sessionsKey);
+    await _prefs.remove(_rapidBestKey);
   }
 }

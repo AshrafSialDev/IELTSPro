@@ -27,4 +27,10 @@ class SavedQuestionsService {
     savedIds.value = next;
     await _prefs.setStringList(_key, next.toList());
   }
+
+  /// Deletes all saved questions. Called from "Clear progress".
+  Future<void> clear() async {
+    savedIds.value = <String>{};
+    await _prefs.remove(_key);
+  }
 }

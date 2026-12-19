@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,6 +8,89 @@ class SettingsService {
   SettingsService(this._prefs);
 
   final SharedPreferences _prefs;
+
+  String get devUrl => _prefs.getString('ieltspro_dev_url') ?? '';
+  Future<void> setDevUrl(String url) async {
+    await _prefs.setString('ieltspro_dev_url', url);
+  }
+
+  String get displayName => _prefs.getString('learner_name') ?? '';
+  double? get targetBand => _prefs.getDouble('target_band');
+  int get dailyGoal => _prefs.getInt('daily_goal') ?? 1;
+
+  Future<void> saveProfile(String name, double? band, int goal) async {
+    await _prefs.setString('learner_name', name.trim());
+    if (band == null) {
+      await _prefs.remove('target_band');
+    } else {
+      await _prefs.setDouble('target_band', band);
+    }
+    await _prefs.setInt('daily_goal', goal.clamp(1, 100));
+  }
+
+  static const _activityKey = 'ieltspro_module_activity';
+  static const modules = ['writing', 'reading', 'listening', 'mock'];
+  List<({String module, String description, DateTime date})> get activities {
+    final logs = <({String module, String description, DateTime date})>[];
+    for (final row in _prefs.getStringList(_activityKey) ?? <String>[]) {
+      try {
+        final entry = jsonDecode(row);
+        if (entry case {
+          'module': String module,
+          'description': String description,
+          'date': int date,
+        }) {
+          logs.add((
+            module: module,
+            description: description,
+            date: DateTime.fromMillisecondsSinceEpoch(date),
+          ));
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+    return logs;
+  }
+
+  Future<void> recordActivity(String module, String description) async {
+    final row = jsonEncode({
+      'module': module,
+      'description': description,
+      'date': DateTime.now().millisecondsSinceEpoch,
+    });
+    await _prefs.setStringList(_activityKey, [
+      row,
+      ...?_prefs.getStringList(_activityKey),
+    ]);
+  }
+
+  Future<void> clearActivities() async {
+    await _prefs.remove(_activityKey);
+    for (final module in modules) {
+      await _prefs.remove('ieltspro_practice_v1_$module');
+    }
+  }
+
+  String? get unfinishedModule {
+    String? result;
+    int latest = 0;
+    for (final module in modules) {
+      try {
+        final draft = jsonDecode(
+          _prefs.getString('ieltspro_practice_v1_$module') ?? 'null',
+        );
+        if (draft case {'done': false, 'edited': int edited}
+            when edited > latest) {
+          latest = edited;
+          result = module;
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+    return result;
+  }
 
   static const _themeKey = 'ieltspro_theme_mode';
   static const _rateKey = 'ieltspro_tts_rate';
@@ -16,8 +101,9 @@ class SettingsService {
 
   /// Notified whenever the theme mode changes; the app root listens to this.
   /// White (light) is the default.
-  final ValueNotifier<ThemeMode> themeMode =
-      ValueNotifier<ThemeMode>(ThemeMode.light);
+  final ValueNotifier<ThemeMode> themeMode = ValueNotifier<ThemeMode>(
+    ThemeMode.light,
+  );
 
   /// flutter_tts speech rate, 0.0 – 1.0.
   double speechRate = 0.5;

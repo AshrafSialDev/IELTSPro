@@ -5,8 +5,9 @@ import 'package:flutter_tts/flutter_tts.dart';
 /// Thrown when question audio cannot be played.
 class AudioPlaybackException implements Exception {
   final String message;
-  const AudioPlaybackException(
-      [this.message = 'Audio playback failed. Please try again.']);
+  const AudioPlaybackException([
+    this.message = 'Audio playback failed. Please try again.',
+  ]);
 
   @override
   String toString() => message;
@@ -24,6 +25,11 @@ class AudioService {
   /// True while the TTS engine is speaking a question.
   final ValueNotifier<bool> isSpeaking = ValueNotifier(false);
 
+  // flutter_tts owns one platform callback channel for the whole process.
+  // Reuse it for Listening as well as speaking prompts and chat.
+  final ValueNotifier<double?> speechProgress = ValueNotifier(null);
+  bool speechFailed = false;
+
   /// True while a recorded answer is playing back.
   final ValueNotifier<bool> isPlayingRecording = ValueNotifier(false);
 
@@ -32,9 +38,20 @@ class AudioService {
       await _tts.setLanguage('en-US');
       await _tts.setSpeechRate(rate);
       await _tts.setPitch(pitch);
-      _tts.setCompletionHandler(() => isSpeaking.value = false);
+      _tts.setProgressHandler((text, start, end, word) {
+        if (isSpeaking.value && text.isNotEmpty) {
+          speechProgress.value = (end / text.length).clamp(0.0, 1.0);
+        }
+      });
+      _tts.setCompletionHandler(() {
+        speechProgress.value = 1;
+        isSpeaking.value = false;
+      });
       _tts.setCancelHandler(() => isSpeaking.value = false);
-      _tts.setErrorHandler((_) => isSpeaking.value = false);
+      _tts.setErrorHandler((_) {
+        speechFailed = true;
+        isSpeaking.value = false;
+      });
     } catch (_) {
       // TTS unavailable on this device: speak() will report the failure
       // and the UI shows a friendly message.
@@ -52,6 +69,8 @@ class AudioService {
   /// Reads [text] aloud, stopping anything currently spoken.
   Future<void> speak(String text) async {
     await stopSpeaking();
+    speechFailed = false;
+    speechProgress.value = null;
     isSpeaking.value = true;
     try {
       final result = await _tts.speak(text);
@@ -59,13 +78,15 @@ class AudioService {
       if (result != 1) {
         isSpeaking.value = false;
         throw const AudioPlaybackException(
-            'Could not play the question audio on this device.');
+          'Could not play the question audio on this device.',
+        );
       }
     } catch (e) {
       isSpeaking.value = false;
       if (e is AudioPlaybackException) rethrow;
       throw const AudioPlaybackException(
-          'Could not play the question audio on this device.');
+        'Could not play the question audio on this device.',
+      );
     }
   }
 
@@ -109,7 +130,8 @@ class AudioService {
     } catch (_) {
       isPlayingRecording.value = false;
       throw const AudioPlaybackException(
-          'Could not play the recording. The file may be missing.');
+        'Could not play the recording. The file may be missing.',
+      );
     }
   }
 
@@ -124,6 +146,7 @@ class AudioService {
   Stream<Duration?> get playbackDuration => _player.onDurationChanged;
 
   Future<void> dispose() async {
+    speechProgress.dispose();
     isSpeaking.dispose();
     isPlayingRecording.dispose();
     await _player.dispose();
