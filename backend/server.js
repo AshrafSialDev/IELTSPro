@@ -74,3 +74,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (!config.geminiKey && !config.groqKey) console.warn('No AI provider configured.');
   });
 }
+
+// Vercel imports the Express app as a serverless function.
+export default createApp(runtimeConfig());
